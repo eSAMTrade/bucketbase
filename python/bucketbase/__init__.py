@@ -14,3 +14,5 @@ from bucketbase.fs_bucket import AppendOnlyFSBucket, FSBucket
 from bucketbase.memory_bucket import MemoryBucket
 from bucketbase.s3_based_bucket import S3BasedBucket
 from bucketbase.aws_s3_bucket import AWSS3Bucket
+from bucketbase.minio_bucket import MinioBucket
+from bucketbase.versioned_minio_bucket import ObjectVersion, VersionedMinioBucket
