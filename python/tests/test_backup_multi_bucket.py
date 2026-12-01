@@ -16,11 +16,11 @@ try:
 except NameError:
     from exceptiongroup import ExceptionGroup
 
-
 from minio import Minio
 
-from bucketbase import MemoryBucket, MinioBucket, ShallowListing
+from bucketbase import MemoryBucket, ShallowListing
 from bucketbase.backup_multi_bucket import BackupMultiBucket
+from bucketbase.minio_bucket import MinioBucket
 
 TestBucket = MemoryBucket
 

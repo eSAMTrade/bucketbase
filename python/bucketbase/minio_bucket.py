@@ -20,7 +20,8 @@ from streamerate import slist
 from streamerate import stream as sstream
 from typing_extensions import override
 
-from bucketbase.ibucket import IBucket, ObjectStream, ShallowListing
+from bucketbase.ibucket import ObjectStream, ShallowListing
+from bucketbase.s3_based_bucket import S3BasedBucket
 
 
 @ai_blackbox()
@@ -220,7 +221,7 @@ def _detect_minio_object_name_attribute() -> bool:
         return "name" in sig.parameters
 
 
-class MinioBucket(IBucket):
+class MinioBucket(S3BasedBucket):
     # Default part size for multipart uploads (16 MiB)
     # Increased from MinIO library default (5 MiB) for better performance and to allow for objects up to 160GiB
     DEFAULT_PART_SIZE = 16 * 1024 * 1024

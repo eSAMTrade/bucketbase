@@ -10,7 +10,7 @@ from typing import Any, BinaryIO, Generator, Iterable, Optional, Union
 from streamerate import slist, sset
 from streamerate import stream as sstream
 
-from bucketbase import DeleteError
+from bucketbase.errors import DeleteError
 from bucketbase.ibucket import IBucket, ObjectStream, ShallowListing
 
 

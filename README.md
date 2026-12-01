@@ -22,13 +22,14 @@ pip install bucketbase
 
 PyPi home page: [https://pypi.org/project/bucketbase/](https://pypi.org/project/bucketbase/)
 
+For `AWSS3Bucket`, the optional `[aws]` extra, and endpoint detection, see [Using Amazon S3](python/README.py.md#using-amazon-s3).
+
 ## Quick Start
 
 To get started with BucketBase, first import the storage class you wish to use:
 
 ```python
 from bucketbase.memory_bucket import MemoryBucket
-from bucketbase.minio_bucket import MinioBucket
 from bucketbase.fs_bucket import FSBucket, AppendOnlyFSBucket
 ```
 
@@ -54,26 +55,59 @@ print(bucket.get_object("hello.txt"))  # Outputs: b'Hello, File Storage!'
 
 ### Using Minio (S3 Compatible Storage)
 
-Ensure you have Minio server running and accessible.
+Install `bucketbase[minio]` and use an existing bucket on a reachable MinIO server. The minimum supported `minio-py` version is 7.2.20. This example uses local HTTP.
 
 ```python
-from bucketbase.minio_bucket import MinioBucket
+from bucketbase.minio_bucket import MinioBucket, build_minio_client
 
-bucket = MinioBucket(endpoint="localhost:9000", access_key="minioadmin", secret_key="minioadmin", secure=False)
+minio_client = build_minio_client("localhost:9000", access_key="minioadmin", secret_key="minioadmin", secure=False)
+bucket = MinioBucket("example-bucket", minio_client)
 bucket.put_object("greet.txt", "Hello, Minio!")
 print(bucket.get_object("greet.txt"))  # Outputs: b'Hello, Minio!'
 ```
 
+#### Upload integrity with MinioBucket
+
+`MinioBucket` delegates uploads to `minio-py`. For authenticated uploads, `minio-py` 7.2.20 calculates a digest of the bytes in each request before it sends them.
+The protocol of the connection **from the client** determines which digest it sends. [SDK source](https://github.com/minio/minio-py/blob/7.2.20/minio/api.py#L214-L247)
+
+| Client connection | Digest sent for `PutObject` and each `UploadPart` |
+| --- | --- |
+| HTTPS | `Content-MD5` contains the Base64-encoded MD5 digest. `x-amz-content-sha256` contains `UNSIGNED-PAYLOAD`. |
+| HTTP | `x-amz-content-sha256` contains the SHA-256 digest in hex and binds it to the AWS Signature Version 4 (SigV4) signature. The SDK adds no automatic `Content-MD5`. |
+
+For `put_object_stream`, BucketBase passes a part size of 16 MiB by default. Suppose the stream contains 37 MiB. Once the SDK reads 16 MiB plus one byte, it can send
+the first part. It sends parts of 16, 16, and 5 MiB, each with its own digest. During a single upload attempt, the SDK reads the source once and can start sending before
+the stream ends. BucketBase adds no temporary file or whole-object hash pass. [Multipart flow in the SDK](https://github.com/minio/minio-py/blob/7.2.20/minio/api.py#L1926-L1989)
+
+The SDK sends the digest. Whether the **storage server** rejects a mismatch depends on the server and operation:
+
+- **MinIO.** The server validates the supplied `Content-MD5` or signed SHA-256 when it reads the upload body. If Nginx terminates HTTPS and forwards the request over
+  HTTP, it must preserve the signed host, path, query parameters, and headers. MinIO then checks the received bytes against the client's `Content-MD5`, which covers
+  accidental byte changes across both connections. [MinIO upload validation](https://github.com/minio/minio/blob/master/cmd/object-handlers.go#L1825-L2000),
+  [MinIO part validation](https://github.com/minio/minio/blob/master/cmd/object-multipart-handlers.go#L615-L773),
+  [Nginx request headers](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header)
+- **Amazon S3.** General purpose buckets validate `Content-MD5` on `PutObject`. AWS also documents the use of `Content-MD5` on HTTPS uploads, including `UploadPart`,
+  when payload signing is disabled. S3 Express directory buckets do not support this header. [PutObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html),
+  [UploadPart](https://docs.aws.amazon.com/AmazonS3/latest/API/API_UploadPart.html),
+  [AWS CLI payload signing](https://docs.aws.amazon.com/cli/latest/topic/s3-config.html#payload-signing-enabled)
+- **Backblaze B2.** Its S3 API accepts only HTTPS, so the client sends `Content-MD5`. The public upload references do not specify digest mismatch behavior for
+  both operations. End-to-end rejection of a wrong digest on B2 is unverified. [B2 S3 API](https://www.backblaze.com/apidocs/introduction-to-the-s3-compatible-api),
+  [B2 Put Object](https://www.backblaze.com/apidocs/s3-put-object), [B2 Upload Part](https://www.backblaze.com/apidocs/s3-upload-part)
+
+When the server validates the supplied digest, it rejects a mismatch during upload without a follow-up `HEAD` or download. At multipart completion, `MinioBucket` supplies
+no separate digest of the assembled object. Upload validation does not check for later changes to stored bytes, and hashes do not encrypt an HTTP connection. For explicit
+validation of the assembled object at multipart completion, see [Using Amazon S3](python/README.py.md#using-amazon-s3).
+
+With multiple endpoints, `MultiMinio` does not rewind an input stream before retrying. A checksum covers the bytes read and sent in that request, which may be only the
+remainder of the source after a failed attempt. Use a single endpoint for stream uploads if the caller needs to control retries from a fresh or rewound source.
+
 ### Copy and Move objects by Prefix
 
-You can copy and move objects between buckets by prefix.
+Using the `bucket` and `minio_client` from the MinIO example, copy or move objects to another existing bucket by prefix.
 
 ```python
-from bucketbase.minio_bucket import MinioBucket
-
-bucket = MinioBucket(endpoint="localhost:9000", access_key="minioadmin", secret_key="minioadmin", secure=False)
-dest_bucket = MinioBucket(endpoint="localhost:9000", access_key="minioadmin", secret_key="minioadmin", secure=False, bucket_name="new_bucket")
-bucket.put_object("greet.txt", "Hello, Minio!")
+dest_bucket = MinioBucket("new-bucket", minio_client)
 
 bucket.copy_prefix(dst_bucket=dest_bucket, src_prefix="greet.", dst_prefix="copy_dir/")
 bucket.move_prefix(dst_bucket=dest_bucket, src_prefix="greet.", dst_prefix="move_dir/")

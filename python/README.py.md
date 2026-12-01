@@ -28,7 +28,6 @@ To get started with BucketBase, first import the storage class you wish to use:
 
 ```python
 from bucketbase.memory_bucket import MemoryBucket
-from bucketbase.minio_bucket import MinioBucket
 from bucketbase.fs_bucket import FSBucket, AppendOnlyFSBucket
 ```
 
@@ -54,26 +53,43 @@ print(bucket.get_object("hello.txt"))  # Outputs: b'Hello, File Storage!'
 
 ### Using Minio (S3 Compatible Storage)
 
-Ensure you have Minio server running and accessible.
+Install the MinIO extra with `uv add 'bucketbase[minio]'`. The minimum supported `minio-py` version is 7.2.20. Use an existing bucket on a reachable MinIO server.
 
 ```python
-from bucketbase.minio_bucket import MinioBucket
+from bucketbase.minio_bucket import MinioBucket, build_minio_client
 
-bucket = MinioBucket(endpoint="localhost:9000", access_key="minioadmin", secret_key="minioadmin", secure=False)
+minio_client = build_minio_client("localhost:9000", access_key="minioadmin", secret_key="minioadmin", secure=False)
+bucket = MinioBucket("example-bucket", minio_client)
 bucket.put_object("greet.txt", "Hello, Minio!")
 print(bucket.get_object("greet.txt"))  # Outputs: b'Hello, Minio!'
 ```
 
-### Copy and Move objects by Prefix
+### Using Amazon S3
 
-You can copy and move objects between buckets by prefix.
+Install `AWSS3Bucket` support with `uv add 'bucketbase[aws]'`. The base package and `[minio]` extra do not install botocore. Importing BucketBase or using `MinioBucket`
+does not load botocore. The builder loads it when it selects the AWS S3 backend. To use the AWS SDK's region and credential settings, omit the endpoint.
 
 ```python
-from bucketbase.minio_bucket import MinioBucket
+from bucketbase import S3BasedBucket
 
-bucket = MinioBucket(endpoint="localhost:9000", access_key="minioadmin", secret_key="minioadmin", secure=False)
-dest_bucket = MinioBucket(endpoint="localhost:9000", access_key="minioadmin", secret_key="minioadmin", secure=False, bucket_name="new_bucket")
-bucket.put_object("greet.txt", "Hello, Minio!")
+bucket = S3BasedBucket.build_s3_bucket("my-bucket", region="eu-west-1")
+bucket.put_object("hello.txt", b"Hello, S3!")
+```
+
+`AWSS3Bucket` computes CRC32 while reading the source and sends it for server validation. For multipart uploads it sends both part checksums and a checksum for the whole
+object. It compares the final checksum with the upload response without downloading the object. If a custom S3 service omits that checksum, the write raises an error and
+the object may already exist.
+
+To select between MinIO and AWS S3 using the same builder, install `bucketbase[minio,aws]`. Pass the service endpoint as a host or an HTTP(S) URL. The builder recognizes
+standard AWS S3 endpoints and uses an unsigned HEAD to identify other endpoints. If discovery is unavailable, pass `backend="minio"` or `backend="s3"` to select the
+backend without a probe. MinIO and custom S3 endpoints require an explicit `access_key` and `secret_key`.
+
+### Copy and Move objects by Prefix
+
+Using the `bucket` and `minio_client` from the MinIO example, copy or move objects to another existing bucket by prefix.
+
+```python
+dest_bucket = MinioBucket("new-bucket", minio_client)
 
 bucket.copy_prefix(dst_bucket=dest_bucket, src_prefix="greet.", dst_prefix="copy_dir/")
 bucket.move_prefix(dst_bucket=dest_bucket, src_prefix="greet.", dst_prefix="move_dir/")

@@ -8,7 +8,7 @@ from threading import Event
 from typing import Any, BinaryIO, Generic, Optional, TypeVar, Union
 
 try:
-    from typing import override  # type: ignore
+    from typing import override  # type: ignore[attr-defined,unused-ignore]
 except ImportError:
     from typing_extensions import override
 

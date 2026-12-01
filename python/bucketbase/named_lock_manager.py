@@ -3,8 +3,8 @@ from abc import ABC, abstractmethod
 from pathlib import Path, PurePosixPath
 from typing import Union
 
-from bucketbase import IBucket
 from bucketbase.file_lock import FileLockForPath
+from bucketbase.ibucket import IBucket
 
 LockType = Union[threading.Lock, FileLockForPath]
 
