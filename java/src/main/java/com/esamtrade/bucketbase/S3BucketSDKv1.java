@@ -1,5 +1,6 @@
 package com.esamtrade.bucketbase;
 
+import com.amazonaws.util.Md5Utils;
 import com.amazonaws.auth.AWSStaticCredentialsProvider;
 import com.amazonaws.auth.BasicAWSCredentials;
 import com.amazonaws.client.builder.AwsClientBuilder;
@@ -93,6 +94,7 @@ public class S3BucketSDKv1 implements IBucket {
         String _name = S3Names.validateName(name);
         ObjectMetadata metadata = new ObjectMetadata();
         metadata.setContentLength(content.length);
+        metadata.setContentMD5(Md5Utils.md5AsBase64(content));
         s3Client.putObject(bucketName, _name, new ByteArrayInputStream(content), metadata);
     }
 
@@ -129,6 +131,7 @@ public class S3BucketSDKv1 implements IBucket {
                             .withPartNumber(partNumber++)
                             .withInputStream(new ByteArrayInputStream(part))
                             .withPartSize(part.length)
+                            .withMD5Digest(Md5Utils.md5AsBase64(part))
                             .withLastPart(lastPart);
                     partETags.add(s3Client.uploadPart(request).getPartETag());
                 }

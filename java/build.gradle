@@ -7,18 +7,18 @@ plugins {
 
 // Published when no -PreleaseVersion is given. A Central release is immutable, so this must name the next UNRELEASED version: leaving an
 // already-published version here makes an accidental release fail with a 409 instead of doing nothing. Bump it after every release.
-def defaultVersion = '0.1.1'
+def defaultVersion = '0.1.2'
 
 group = 'com.esamtrade'
 // PUBLISHING.md documents the release command as `-PreleaseVersion=<version>`. Without reading that property here, every release would publish defaultVersion.
 version = providers.gradleProperty('releaseVersion').getOrElse(defaultVersion)
 description = 'BucketBase Java library for abstracting object storage solutions'
 
-def commonsIoVersion = '2.16.1'
-def awsSdkV2Version = '2.30.36'
-def awsSdkV1Version = '1.12.782'
-def junitVersion = '5.10.0'
-def trinoVersion = '483'
+def commonsIoVersion = '2.22.0'
+def awsSdkV2Version = '2.59.15'
+def awsSdkV1Version = '1.12.797'
+def junitVersion = '6.1.3'
+def trinoVersion = '484'
 
 repositories {
     mavenCentral()
@@ -31,6 +31,8 @@ java {
 }
 
 dependencies {
+    compileOnly "com.esamtrade:aicodesign:0.1.0"
+    testCompileOnly "com.esamtrade:aicodesign:0.1.0"
     // Required internally by PurePosixPath and PurePosixPrefix at runtime.
     implementation "commons-io:commons-io:${commonsIoVersion}"
 
@@ -40,6 +42,8 @@ dependencies {
     testImplementation "software.amazon.awssdk:s3:${awsSdkV2Version}"
     testImplementation "com.amazonaws:aws-java-sdk-s3:${awsSdkV1Version}"
 
+    // Exercise the same Jackson version recommended for SDK v1 consumers.
+    testImplementation platform('com.fasterxml.jackson:jackson-bom:2.23.0')
     testImplementation platform("org.junit:junit-bom:${junitVersion}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -47,6 +51,11 @@ dependencies {
     // Used only to prove real Parquet partial reads, projection, predicate pushdown and writes.
     testImplementation "io.trino:trino-parquet:${trinoVersion}"
     testImplementation "io.trino:trino-spi:${trinoVersion}"
+
+    constraints {
+        // Trino 484 resolves to Guava 33.7.1-jre, affected by GHSA-xxph-c9ww-hj94.
+        testImplementation 'com.google.guava:guava:33.8.0-jre'
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {

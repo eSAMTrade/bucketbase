@@ -212,14 +212,17 @@ AWS SDK v2 backend:
 
 ```groovy
 implementation "com.esamtrade:bucketbase:<version>"
-implementation "software.amazon.awssdk:s3:2.30.36"
+implementation "software.amazon.awssdk:s3:2.59.15"
 ```
 
-AWS SDK v1 backend:
+AWS SDK v1 backend for existing integrations. Import the Jackson BOM to align the Jackson
+modules, because AWS SDK v1 still declares Jackson `2.17.2`. AWS ended support for SDK v1
+on December 31, 2025. [AWS SDK for Java v1 support lifecycle](https://aws.amazon.com/blogs/developer/announcing-end-of-support-for-aws-sdk-for-java-v1-x-on-december-31-2025/)
 
 ```groovy
 implementation "com.esamtrade:bucketbase:<version>"
-implementation "com.amazonaws:aws-java-sdk-s3:1.12.782"
+implementation "com.amazonaws:aws-java-sdk-s3:1.12.797"
+implementation platform("com.fasterxml.jackson:jackson-bom:2.23.0")
 ```
 
 The AWS SDK dependencies are intentionally optional; a core-only consumer does not download

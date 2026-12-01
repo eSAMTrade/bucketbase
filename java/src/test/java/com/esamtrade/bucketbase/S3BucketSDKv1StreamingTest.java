@@ -11,6 +11,9 @@ import com.amazonaws.services.s3.model.PutObjectResult;
 import com.amazonaws.services.s3.model.UploadPartRequest;
 import com.amazonaws.services.s3.model.UploadPartResult;
 import org.junit.jupiter.api.Test;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -106,6 +109,24 @@ class S3BucketSDKv1StreamingTest {
         assertEquals(1, client.abortedUploads.size(), "a failed upload must be aborted so no partial object lingers");
     }
 
+    @Test
+    void putObjectSendsContentMd5() {
+        FakeMultipartS3 client = new FakeMultipartS3();
+        new S3BucketSDKv1(client, "test-bucket").putObject(OBJECT, "hello".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("XUFAKrxLKna5cZ2REBfFkg==", client.singlePutMd5);
+    }
+
+    @Test
+    void multipartSendsMd5OfEachBufferedPart() throws IOException, NoSuchAlgorithmException {
+        FakeMultipartS3 client = new FakeMultipartS3();
+        new S3BucketSDKv1(client, "test-bucket").putObjectStream(OBJECT, new ByteArrayInputStream(payload(PART_SIZE + 31)));
+        assertEquals(2, client.partMd5s.size());
+        for (int i = 0; i < client.uploadedParts.size(); i++) {
+            String expected = Base64.getEncoder().encodeToString(MessageDigest.getInstance("MD5").digest(client.uploadedParts.get(i)));
+            assertEquals(expected, client.partMd5s.get(i));
+        }
+    }
+
     private static byte[] payload(int size) {
         byte[] data = new byte[size];
         for (int i = 0; i < size; i++) {
@@ -176,6 +197,8 @@ class S3BucketSDKv1StreamingTest {
         private final List<byte[]> uploadedParts = new ArrayList<>();
         private final List<String> completedUploads = new ArrayList<>();
         private final List<String> abortedUploads = new ArrayList<>();
+        private final List<String> partMd5s = new ArrayList<>();
+        private String singlePutMd5;
         private int singleShotPutObjectCalls;
         private int bytesReadWhenFirstPartUploaded = -1;
         private int failOnPart = -1;
@@ -190,6 +213,7 @@ class S3BucketSDKv1StreamingTest {
         @Override
         public PutObjectResult putObject(String bucketName, String key, InputStream input, ObjectMetadata metadata) {
             singleShotPutObjectCalls++;
+            singlePutMd5 = metadata.getContentMD5();
             return new PutObjectResult();
         }
 
@@ -212,6 +236,7 @@ class S3BucketSDKv1StreamingTest {
                 throw new RuntimeException(e);
             }
             uploadedParts.add(part);
+            partMd5s.add(request.getMd5Digest());
             if (bytesReadWhenFirstPartUploaded < 0 && source != null) {
                 bytesReadWhenFirstPartUploaded = source.bytesRead();
             }

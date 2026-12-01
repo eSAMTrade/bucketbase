@@ -9,6 +9,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
+import software.amazon.awssdk.utils.Md5Utils;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -82,6 +83,7 @@ public class S3Bucket implements IBucket {
         PutObjectRequest request = PutObjectRequest.builder()
                 .bucket(bucketName)
                 .key(_name)
+                .contentMD5(Md5Utils.md5AsBase64(content))
                 .build();
         s3Client.putObject(request, RequestBody.fromBytes(content));
     }
@@ -123,6 +125,7 @@ public class S3Bucket implements IBucket {
                             .uploadId(uploadId)
                             .partNumber(partNumber)
                             .contentLength((long) part.length)
+                            .contentMD5(Md5Utils.md5AsBase64(part))
                             .build();
                     AsyncRequestBody requestBody = AsyncRequestBody.fromBytes(part);
                     CompletableFuture<UploadPartResponse> uploadPartResponse = s3AsyncClient.uploadPart(uploadPartRequest, requestBody);
